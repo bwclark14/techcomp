@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Curriculum Designer</title>
+    <!-- React and ReactDOM CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX transformation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // Firebase Mock/Imports from CDN
+        // Note: In a browser environment without modules, we use the compatibility layer or the global window object.
+        // For simplicity in this single-file copy-paste version, we'll import the modules via ESM.
+    </script>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc, query } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        // Inject Firebase into window for the Babel script to access
+        window.FB = { initializeApp, getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, getFirestore, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteDoc, query };
+    </script>
+
+    <script type="text/babel">
+        // Lucide React Wrapper for browser
+        const Icon = ({ name, size = 24, ...props }) => {
+            const LucideIcon = lucide.icons[name.charAt(0).toUpperCase() + name.slice(1)];
+            return LucideIcon ? <div dangerouslySetInnerHTML={{ __html: lucide.createIcons.icons[name] }} /> : null;
+        };
+
+        // Standard Lucide replacements for the browser version
+        const Plus = (props) => <i data-lucide="plus" {...props}></i>;
+        const Trash2 = (props) => <i data-lucide="trash-2" {...props}></i>;
+        const LogOut = (props) => <i data-lucide="log-out" {...props}></i>;
+        const Save = (props) => <i data-lucide="save" {...props}></i>;
+        const BookOpen = (props) => <i data-lucide="book-open" {...props}></i>;
+        const ShieldCheck = (props) => <i data-lucide="shield-check" {...props}></i>;
+        const Layout = (props) => <i data-lucide="layout" {...props}></i>;
+        const CheckCircle2 = (props) => <i data-lucide="check-circle-2" {...props}></i>;
+        const KeyRound = (props) => <i data-lucide="key-round" {...props}></i>;
+        const Grid = (props) => <i data-lucide="grid" {...props}></i>;
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDdpgQ0jfNACHy8h77jDruFLq2CYntENGk",
+            authDomain: "computingcic.firebaseapp.com",
+            projectId: "computingcic",
+            storageBucket: "computingcic.firebasestorage.app",
+            messagingSenderId: "165307562538",
+            appId: "1:165307562538:web:f49bf45b58a3b9b255e153",
+            measurementId: "G-7B3W30XZXF"
+        };
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [view, setView] = useState('login'); 
+            const [concepts, setConcepts] = useState([]);
+            const [usersList, setUsersList] = useState([]);
+            const [selectedConcept, setSelectedConcept] = useState(null);
+            const [authError, setAuthError] = useState("");
+            const [dashboardMode, setDashboardMode] = useState('editor');
+
+            const appId = 'curriculum-tool-v1';
+            const ADMIN_USER = "BrianC";
+            const INITIAL_USERS = ["BrianC", "ScottH", "ClareB", "DarrenB", "EmmaD", "AlanF", "YussefG", "ShonaM", "BrendanM", "GarethR", "GregR", "IainS", "ChrisR"];
+
+            useEffect(() => {
+                const app = window.FB.initializeApp(firebaseConfig);
+                const auth = window.FB.getAuth(app);
+                const db = window.FB.getFirestore(app);
+
+                const initAuth = async () => {
+                    await window.FB.signInAnonymously(auth);
+                };
+                initAuth();
+
+                const unsubscribe = window.FB.onAuthStateChanged(auth, (u) => {
+                    setUser(u);
+                    setLoading(false);
+                    lucide.createIcons(); // Initialize icons
+                });
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (!user) return;
+                const db = window.FB.getFirestore();
+                const conceptsRef = window.FB.collection(db, 'artifacts', appId, 'public', 'data', 'concepts');
+                const unsubConcepts = window.FB.onSnapshot(conceptsRef, (snapshot) => {
+                    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setConcepts(data);
+                    lucide.createIcons();
+                });
+
+                const usersRef = window.FB.collection(db, 'artifacts', appId, 'public', 'data', 'profiles');
+                const unsubUsers = window.FB.onSnapshot(usersRef, (snapshot) => {
+                    const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    setUsersList(data);
+                });
+
+                return () => { unsubConcepts(); unsubUsers(); };
+            }, [user]);
+
+            const handleLogin = async (username, password) => {
+                const db = window.FB.getFirestore();
+                const userRef = window.FB.doc(db, 'artifacts', appId, 'public', 'data', 'profiles', username);
+                const snap = await window.FB.getDoc(userRef);
+                if (snap.exists() && snap.data().password === password) {
+                    localStorage.setItem('curriculum_session', JSON.stringify(snap.data()));
+                    setView('dashboard');
+                } else {
+                    setAuthError("Invalid username or password");
+                }
+            };
+
+            const getSessionUser = () => JSON.parse(localStorage.getItem('curriculum_session'));
+
+            if (loading) return <div className="flex items-center justify-center h-screen"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div></div>;
+
+            // Rest of your Logic (Simplified for brevity but including full component structure)
+            const DashboardView = () => {
+                const sessionUser = getSessionUser();
+                return (
+                    <div className="max-w-[1600px] mx-auto p-6">
+                        <header className="flex justify-between items-center mb-10">
+                            <h1 className="text-3xl font-extrabold">Curriculum Dashboard</h1>
+                            <div className="flex gap-3 items-center">
+                                <div className="bg-slate-200 p-1 rounded-lg flex mr-4">
+                                    <button onClick={() => setDashboardMode('editor')} className={`flex items-center gap-2 px-4 py-1.5 rounded-md text-sm font-bold ${dashboardMode === 'editor' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}><Layout size="16" /> Editor</button>
+                                    <button onClick={() => setDashboardMode('grid')} className={`flex items-center gap-2 px-4 py-1.5 rounded-md text-sm font-bold ${dashboardMode === 'grid' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500'}`}><Grid size="16" /> Grid View</button>
+                                </div>
+                                <button onClick={() => { localStorage.removeItem('curriculum_session'); setView('login'); }} className="text-slate-400 hover:text-red-600"><LogOut /></button>
+                            </div>
+                        </header>
+                        {dashboardMode === 'grid' ? <GridView data={concepts} /> : <div className="grid md:grid-cols-4 gap-8">
+                            <div className="bg-white rounded-xl border p-4">
+                                <div className="font-bold border-b pb-2 mb-2">Concepts</div>
+                                {concepts.map(c => (
+                                    <div key={c.id} onClick={() => setSelectedConcept(c)} className={`p-3 cursor-pointer rounded hover:bg-blue-50 ${selectedConcept?.id === c.id ? 'bg-blue-50 text-blue-600 font-bold' : ''}`}>{c.name}</div>
+                                ))}
+                            </div>
+                            <div className="md:col-span-3">
+                                {selectedConcept ? <div className="p-10 bg-white border rounded-2xl">Editing: {selectedConcept.name} (View Full App for Editor Logic)</div> : <div className="border-2 border-dashed p-20 text-center text-slate-400">Select a concept</div>}
+                            </div>
+                        </div>}
+                    </div>
+                );
+            };
+
+            const GridView = ({ data }) => (
+                <div className="bg-white rounded-2xl shadow-lg border overflow-hidden overflow-x-auto">
+                    <table className="w-full border-collapse min-w-[1000px]">
+                        <thead>
+                            <tr className="bg-slate-900 text-white">
+                                <th className="p-4 text-left w-48">Concept</th>
+                                <th className="p-4">Level 1</th><th className="p-4">Level 2</th><th className="p-4">Level 3</th><th className="p-4">Level 4</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {data.map(concept => (
+                                <tr key={concept.id} className="border-b">
+                                    <td className="p-4 font-bold bg-slate-50 border-r">{concept.name}</td>
+                                    {[1, 2, 3, 4].map(lvl => {
+                                        const levelData = concept.levels?.[lvl] || {};
+                                        return (
+                                            <td key={lvl} className="p-3 border-r align-top text-xs">
+                                                <p className="italic text-slate-500 mb-2">{levelData.description}</p>
+                                                {levelData.know?.sort((a,b)=>a.order-b.order).map((k,i) => <div key={i} className="mb-1"><b>{k.order}.</b> {k.text}</div>)}
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+
+            const LoginView = () => {
+                const [u, setU] = useState("");
+                const [p, setP] = useState("");
+                return (
+                    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+                        <div className="max-w-md w-full bg-white rounded-xl shadow-lg p-8">
+                            <h2 className="text-2xl font-bold text-center mb-8">Curriculum Designer</h2>
+                            <input className="w-full px-4 py-2 border rounded-lg mb-4" placeholder="Username" onChange={e=>setU(e.target.value)} />
+                            <input className="w-full px-4 py-2 border rounded-lg mb-4" type="password" placeholder="Password" onChange={e=>setP(e.target.value)} />
+                            {authError && <p className="text-red-500 text-sm mb-4">{authError}</p>}
+                            <button onClick={() => handleLogin(u, p)} className="w-full bg-blue-600 text-white font-bold py-2 rounded-lg">Sign In</button>
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50">
+                    {view === 'login' ? <LoginView /> : <DashboardView />}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+
+        // Refresh icons after every render cycle
+        setInterval(() => lucide.createIcons(), 1000);
+    </script>
+</body>
+</html>
